@@ -4,7 +4,12 @@ from dotenv import load_dotenv
 from langchain.chat_models import init_chat_model
 from langchain_chroma import Chroma
 from langchain_classic.retrievers import EnsembleRetriever
-from langchain_community.document_loaders import DirectoryLoader, PyPDFLoader
+from langchain_community.document_loaders import (
+    CSVLoader,
+    DirectoryLoader,
+    PyPDFLoader,
+    TextLoader,
+)
 from langchain_community.retrievers import BM25Retriever
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
@@ -18,13 +23,28 @@ from langsmith import Client
 
 load_dotenv()
 os.environ["LANGSMITH_TRACING"] ="true"
-print(list(Client().list_projects(limit=1)))
+
 embeddings_model = GoogleGenerativeAIEmbeddings(model="gemini-embedding-001")
+def load_documents(path="./src/planets_rag/docs"):
+    configs = [
+        ("*.pdf", PyPDFLoader, {}),
+        ("*.txt", TextLoader, {"encoding": "utf-8"}),
+        ("*.csv", CSVLoader, {"encoding": "utf-8"}),
+    ]
+    docs = []
+    for glob, loader_cls, kwargs in configs:
+        loader = DirectoryLoader(
+            path=path,
+            glob=glob,
+            loader_cls=loader_cls,
+            loader_kwargs=kwargs,
+        )
+        docs.extend(loader.load())
+    return doc
 
 def kb():
     #vector
-    loader = PyPDFLoader("./src/planets_rag/docs/pl.pdf")
-    docs = loader.load()
+    docs = load_documents()
     splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)
     chunks = splitter.split_documents(docs)
 
