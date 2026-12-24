@@ -17,21 +17,23 @@ import tempfile
 from langsmith import Client
 
 load_dotenv()
+os.environ["LANGSMITH_TRACING"] ="true"
 
-embeddings_model = GoogleGenerativeAIEmbeddings("google-embeddings-001")
+embeddings_model = GoogleGenerativeAIEmbeddings(model="gemini-embedding-001")
 
 def kb():
     #vector
-    loader = PyPDFLoader("./planets_rag/docs/planets.txt")
+    loader = PyPDFLoader("./src/planets_rag/docs/pl.pdf")
     docs = loader.load()
     splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)
-    chunks = splitter.split_documents([docs])
+    chunks = splitter.split_documents(docs)
 
     vector_store = Chroma.from_documents(
         documents= chunks,
         embedding= embeddings_model,
         collection_name="planets",
         #persist_directory=
+        persist_directory=tempfile.mkdtemp(),
     )
 
     vector_retriever = vector_store.as_retriever(search_type="similarity", search_kwargs={"k":2})
@@ -46,46 +48,51 @@ def kb():
 
     #hybrid
     return EnsembleRetriever(
-        retievers = [vector_retriever, bm25_retriever],
+        retrievers = [vector_retriever, bm25_retriever],
         weights=[0.5,0.5]
     )
 
-def rag():
+@traceable(name ="basic_chaining")
+def build_rag_chain():
     retriever = kb()
-    llm = init_chat_model(model="gemini-lite-3.5", model_provider="google")
+    llm = init_chat_model(model="gemini-3.5-flash-lite", model_provider="google_genai")
 
-    prompt = ChatPromptTemplate(
-        """
-        Answer the questions with the given context correctly.
-        Question:{Question}
-        Answer:{Answer}
-        If you don't know the answer, just answer with "I don't know"
+    prompt = ChatPromptTemplate.from_template(
+        """Answer the question using only the context below.
+            If the context does not contain the answer, say "I don't know."
+            For every claim, cite the exact source from the context and cite its document page. Do not invent sources
+
+            Context:
+            {context}
+
+            Question: {question}
         """
     )
 
-    def format_docs(docs):
+    def format_docs(docs) -> str:
         return "\n\n".join(doc.page_content for doc in docs)
 
-    rag_chain = (
+    return (
         {"context": retriever | format_docs, "question": RunnablePassthrough()}
-        |llm
-        |prompt
-        |StrOutputParser()
+        | prompt
+        | llm
+        | StrOutputParser()
     )
 
-    while True:
-            q = input("Question:\n").strip()
-            if q == "exit":
-                break
-            if q == "":
-                continue
-            result = rag_chain.invoke(q)
-            print(f"Answer: {result}")
 
+def rag():
+    rag_chain = build_rag_chain()
+    print("===== RAG =====")
+    while True:
+        q = input("Question: ").strip()
+        if q.lower() == "exit":
+            break
+        if q == "":
+            continue
+        print(f"Answer: {rag_chain.invoke(q)}\n")
 
 if __name__ == "__main__":
-        rag()
-
-
+    build_rag_chain()
+    rag()
 
 
