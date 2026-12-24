@@ -18,7 +18,7 @@ from langsmith import Client
 
 load_dotenv()
 os.environ["LANGSMITH_TRACING"] ="true"
-
+print(list(Client().list_projects(limit=1)))
 embeddings_model = GoogleGenerativeAIEmbeddings(model="gemini-embedding-001")
 
 def kb():
