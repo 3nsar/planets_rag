@@ -40,7 +40,7 @@ def load_documents(path="./src/planets_rag/docs"):
             loader_kwargs=kwargs,
         )
         docs.extend(loader.load())
-    return doc
+    return docs
 
 def kb():
     #vector
@@ -112,7 +112,6 @@ def rag():
         print(f"Answer: {rag_chain.invoke(q)}\n")
 
 if __name__ == "__main__":
-    build_rag_chain()
     rag()
 
 
